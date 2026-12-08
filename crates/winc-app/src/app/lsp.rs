@@ -78,11 +78,13 @@ pub struct Probe {
     /// 查找时的文件路径。
     path: PathBuf,
     /// 查找时的语言标识。
-    language: &'static str,
+    language: String,
     /// 查找时使用的工作区边界。
     folder: Option<PathBuf>,
     /// 查找时配置的命令；未配置时为 `None`，按内置顺序选取一个服务器。
     configured: Option<Vec<String>>,
+    /// 查找时的运行时语言定义，用于丢弃配置变更前的后台结果。
+    definition: Option<winc_config::LspLanguage>,
     /// 用户是否明确要求查找后启动。
     start: bool,
     /// 各条命令的查找结果，与配置的命令按相同顺序排列，第一项为主服务器；未配置命令时只有一项。
@@ -144,7 +146,7 @@ pub(crate) struct Manager {
     /// 各文档最近一次查找的结果。
     probes: HashMap<DocumentId, Probe>,
     /// 正在查找的文档身份，避免重复提交后台任务。
-    pending: HashMap<DocumentId, (PathBuf, &'static str)>,
+    pending: HashMap<DocumentId, (PathBuf, String)>,
     /// 同一文件已由另一个窗口向服务器打开、因而未关联的文档。每次同步文档时重建。
     elsewhere: std::collections::HashSet<DocumentId>,
     /// 上一次为它查找服务器的活动文档。
@@ -203,6 +205,28 @@ impl Manager {
     }
 }
 
+/// LSP 的语言识别独立于着色器：运行时清单的后缀优先，未知语言也能接入。
+fn document_language<'a>(
+    doc: &Document,
+    languages: &'a std::collections::BTreeMap<String, winc_config::LspLanguage>,
+) -> &'a str {
+    if let Some(extension) = doc
+        .path
+        .as_ref()
+        .and_then(|path| path.extension())
+        .and_then(|s| s.to_str())
+        && let Some((id, _)) = languages.iter().find(|(_, language)| {
+            language
+                .extensions
+                .iter()
+                .any(|ext| ext.eq_ignore_ascii_case(extension))
+        })
+    {
+        return id;
+    }
+    doc.highlighter.language().id
+}
+
 impl App {
     /// 语言服务器模块是否开启，默认关闭。关闭时不查找服务器，也不给出启用提示和状态栏项。
     pub(crate) fn lsp_enabled(&self) -> bool {
@@ -217,9 +241,12 @@ impl App {
         let Some(doc) = self.editor.document(id).filter(|doc| doc.supports_lsp()) else {
             return;
         };
-        let language = doc.highlighter.language().id;
+        let language = document_language(doc, &self.config.lsp_languages);
         let configured = self.config.lsp_commands.get(language);
-        if configured.is_none() && winc_lsp::auto_servers(language).next().is_none() {
+        if configured.is_none()
+            && !self.config.lsp_languages.contains_key(language)
+            && winc_lsp::auto_servers(language).next().is_none()
+        {
             return;
         }
         let Some(path) = doc.path.as_ref() else {
@@ -245,12 +272,17 @@ impl App {
         {
             return;
         }
+        let definition = self.config.lsp_languages.get(language).cloned();
+        let language = language.to_owned();
         let configured = configured.cloned();
         let path = path.clone();
         let folder = folder.map(PathBuf::from);
-        self.lsp.pending.insert(id, (path.clone(), language));
+        self.lsp
+            .pending
+            .insert(id, (path.clone(), language.clone()));
         let shell = self.format.formatter.shell().clone();
         let settings = self.config.lsp_servers.clone();
+        let curl = crate::web::curl();
         let work = move || {
             // 主目录按文件所在的主机取：远端的文件不受本机主目录的限制。
             let home = match winc_backend::is_remote(&path) {
@@ -258,7 +290,23 @@ impl App {
                 false => winc_editor::wsl::home_dir(&path),
             };
             let homes = home_spellings(home);
-            let root = winc_lsp::root_for(&path, language, folder.as_deref(), &homes, ROOT_FS);
+            let markers: Vec<&str> = definition
+                .as_ref()
+                .map(|d| d.root_markers.iter().map(String::as_str).collect())
+                .unwrap_or_default();
+            let root = if markers.is_empty() {
+                winc_lsp::root_for(&path, &language, folder.as_deref(), &homes, ROOT_FS)
+            } else {
+                winc_lsp::root_for_markers(
+                    &path,
+                    &language,
+                    folder.as_deref(),
+                    &homes,
+                    ROOT_FS,
+                    &markers,
+                )
+            };
+            let mut curl = Some(curl);
             let commands: Vec<Option<&str>> = match &configured {
                 Some(list) => list.iter().map(|command| Some(command.as_str())).collect(),
                 None => vec![None],
@@ -267,8 +315,14 @@ impl App {
                 .map(|command| {
                     let root = root.clone().ok_or_else(|| t!("lsp-unavailable").to_owned());
                     let server = root.and_then(|root| {
-                        let (program, args) = (shell.lsp_program(language, &root, command))
-                            .map_err(|error| error.to_string())?;
+                        let (program, args) = (shell.prepare_lsp_program(
+                            &language,
+                            &root,
+                            command,
+                            definition.as_ref(),
+                            curl.take().unwrap_or_else(crate::web::curl),
+                        ))
+                        .map_err(|error| error.to_string())?;
                         let key = ServerKey {
                             root,
                             program,
@@ -278,7 +332,7 @@ impl App {
                             env: Vec::new(),
                         }
                         .configured(&settings);
-                        let preset = vue::preset(language, command, &key.program);
+                        let preset = vue::preset(&language, command, &key.program);
                         Ok(match preset {
                             Some(server) if server.name == "typescript-language-server" => {
                                 vue::with_plugin(&shell, key)
@@ -295,7 +349,7 @@ impl App {
                 .zip(&servers)
                 .find_map(|(command, found)| {
                     let key = found.server.as_ref().ok()?;
-                    vue::preset(language, command, &key.program)
+                    vue::preset(&language, command, &key.program)
                         .filter(|server| vue::is_vue(server))
                         .map(|_| key.clone())
                 });
@@ -314,6 +368,7 @@ impl App {
                 language,
                 folder,
                 configured,
+                definition,
                 start,
                 servers,
             }
@@ -340,13 +395,14 @@ impl App {
         }
         let matches = self.editor.document(id).is_some_and(|doc| {
             doc.path.as_ref() == Some(&probe.path)
-                && doc.highlighter.language().id == probe.language
+                && document_language(doc, &self.config.lsp_languages) == probe.language
                 && doc.supports_lsp()
         });
         if !matches
             || !self.lsp_enabled()
             || probe.folder.as_deref() != self.editor.root()
-            || probe.configured.as_ref() != self.config.lsp_commands.get(probe.language)
+            || probe.definition.as_ref() != self.config.lsp_languages.get(&probe.language)
+            || probe.configured.as_ref() != self.config.lsp_commands.get(&probe.language)
             || !probe
                 .keys()
                 .all(|key| key.launches_with(&self.config.lsp_servers))
@@ -471,6 +527,18 @@ impl App {
             return;
         }
         self.receive_lsp();
+        self.request_redraw();
+    }
+
+    /// 运行时语言清单变更后解除旧关联，重新识别和准备各文档的服务器。
+    pub(in crate::app) fn lsp_languages_changed(&mut self) {
+        self.stop_all_lsp();
+        self.lsp.probes.clear();
+        self.lsp.pending.clear();
+        let ids: Vec<_> = self.editor.documents.iter().map(|doc| doc.id).collect();
+        for id in ids {
+            self.lsp_opened(id);
+        }
         self.request_redraw();
     }
 
@@ -608,7 +676,7 @@ impl App {
         };
         // 文档已更名或换了语言：解除与各服务器的关联，之后按新的查找结果重新关联。
         if doc.path.as_ref() != Some(&probe.path)
-            || doc.highlighter.language().id != probe.language
+            || document_language(doc, &self.config.lsp_languages) != probe.language
             || !doc.supports_lsp()
         {
             let mut hub = hub.borrow_mut();
@@ -675,6 +743,7 @@ impl App {
         let mut detached = Vec::new();
         let probes = &self.lsp.probes;
         let config = &self.config.lsp_commands;
+        let languages = &self.config.lsp_languages;
         let folder = self.editor.root().map(PathBuf::from);
         let keys: Vec<_> = (hub.servers())
             .filter(|(_, server)| server.live() && server.caps.is_some())
@@ -688,8 +757,8 @@ impl App {
                 };
                 probe.keys().any(|k| *k == key)
                     && doc.path.as_ref() == Some(&probe.path)
-                    && doc.highlighter.language().id == probe.language
-                    && probe.configured.as_ref() == config.get(probe.language)
+                    && document_language(doc, languages) == probe.language
+                    && probe.configured.as_ref() == config.get(&probe.language)
                     && probe.folder == folder
                     && doc.supports_lsp()
             };
@@ -735,7 +804,7 @@ impl App {
                     continue;
                 }
                 let language =
-                    winc_lsp::language_id(doc.highlighter.language().id, path).to_owned();
+                    winc_lsp::language_id(document_language(doc, languages), path).to_owned();
                 if let Some(text) = doc.attach_lsp(wake, caps.encoding, caps.sync.change) {
                     // 新接入的服务器同样要提供内联提示：作废按此前的服务器记下的请求。
                     self.lsp.inlays.forget(doc.id);

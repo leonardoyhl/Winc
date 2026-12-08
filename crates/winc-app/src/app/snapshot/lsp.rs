@@ -980,3 +980,50 @@ fn finish_server_fixture(mut app: App, dir: PathBuf) {
     drop(app);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// 无高亮规则的新语言同样由运行时后缀匹配，并用自己的 languageId 完成握手和文档同步。
+#[test]
+fn runtime_lsp_language_starts_and_sends_its_language_id() {
+    let (mut app, dir, _, trace) = server_app("lsp-runtime-language", false);
+    let id = app.editor.active().unwrap().id;
+    let command = app.config.lsp_commands.remove("rust").unwrap().remove(0);
+    app.editor.document_mut(id).unwrap().path = Some(dir.join("source.WINCNEW"));
+    app.config.lsp_languages.insert(
+        "wincnew".into(),
+        winc_config::LspLanguage {
+            extensions: vec!["wincnew".into()],
+            command,
+            ..Default::default()
+        },
+    );
+    app.config.lsp_auto_start = Some(true);
+    app.config.lsp_enabled = Some(true);
+    app.forget_lsp_probes();
+    app.probe_lsp(id, false);
+    wait_for(&mut app, |app| app.editor.active().unwrap().lsp_attached());
+    assert!(app.lsp_status().is_some());
+    let until = Instant::now() + TIMEOUT;
+    loop {
+        let messages = std::fs::read_to_string(&trace).unwrap_or_default();
+        if messages
+            .lines()
+            .filter_map(winc_config::Json::parse)
+            .any(|json| {
+                json.get("method").and_then(|v| v.as_str()) == Some("textDocument/didOpen")
+                    && json
+                        .get("params")
+                        .and_then(|v| v.get("textDocument"))
+                        .and_then(|v| v.get("languageId"))
+                        .and_then(|v| v.as_str())
+                        == Some("wincnew")
+            })
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "{messages}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    app.stop_all_lsp();
+    wait_for(&mut app, |app| !app.lsp_running());
+    std::fs::remove_dir_all(dir).unwrap();
+}
