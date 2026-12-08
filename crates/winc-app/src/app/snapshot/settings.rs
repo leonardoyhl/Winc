@@ -385,13 +385,13 @@ fn the_start_page_shows_only_first_time_setup_until_it_is_finished() {
     assert!(app.git_enabled());
     pick(&mut app, StartAction::Module(Module::Git));
     assert!(!app.git_enabled());
-    // 语言服务器模块与其他模块一样默认关闭。
+    // 语言服务器默认开启，仍可以从引导页关闭和重新开启。
     assert_eq!(right(&app, StartAction::Module(Module::Lsp)) - 6.0, edge);
-    assert!(!app.lsp_enabled());
+    assert!(app.lsp_enabled());
     pick(&mut app, StartAction::Module(Module::Lsp));
-    assert_eq!(app.config.lsp_enabled, Some(true));
+    assert_eq!(app.config.lsp_enabled, Some(false));
     pick(&mut app, StartAction::Module(Module::Lsp));
-    assert!(!app.lsp_enabled());
+    assert!(app.lsp_enabled());
 
     // 快捷键一页：各方案在前，默认选中 IDEA 方案；选 VS Code 后完成，写入配置。「返回」回到
     // 上一页，选择保留。

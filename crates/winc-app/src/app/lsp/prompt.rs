@@ -63,7 +63,7 @@ impl App {
     pub(super) fn auto_starts_lsp(&self, key: &ServerKey) -> bool {
         self.lsp_enabled()
             && !self.state.lsp_ignored.contains(&key.root)
-            && (self.config.lsp_auto_start == Some(true)
+            && (self.config.lsp_auto_start != Some(false)
                 || self.state.lsp_approved.contains(&key.record()))
             && !(self.link.shared.lsp.borrow().get(key))
                 .is_some_and(|server| server.client.is_none() && server.error.is_some())

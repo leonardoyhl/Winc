@@ -309,6 +309,7 @@ fn a_failed_command_marks_its_errors_in_the_open_file() {
     let dir = sample_folder("terminal-run-diagnostics");
     let mut app = app_with(&dir.join("src/main.rs"), false);
     app.config.terminal_mark_errors = Some(true);
+    app.config.lsp_enabled = Some(false);
     assert!(!app.lsp_enabled());
     let mut term = show_terminal(&mut app, &format!("{}{}", cwd(&dir), start("cargo build")));
     sync_blocks(&mut app, &mut term);

@@ -697,6 +697,7 @@ fn round_trips_through_json() {
         )]),
         fix_on_save: Some(true),
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
+        lsp_languages: BTreeMap::new(),
         lsp_enabled: Some(false),
         lsp_auto_start: Some(true),
         lsp_inlay_hints: Some(false),
@@ -1310,4 +1311,42 @@ fn bracket_guides_read_their_values() {
     let (config, problems) = Config::parse(r#"{"editor":{"bracketPairGuides":"all"}}"#);
     assert_eq!(config.bracket_pair_guides, None);
     assert!(!problems.is_empty());
+}
+
+#[test]
+fn runtime_lsp_languages_round_trip_without_builtin_language() {
+    let (config, problems) = Config::parse(
+        r#"{
+        "lsp": {"commands": {"newlang": "custom-lsp"}, "languages": {"newlang": {
+            "extensions": ["new"], "command": "newlang-lsp --stdio",
+            "rootMarkers": ["newlang.json"],
+            "downloads": {"x86_64-unknown-linux-gnu": {
+                "url": "https://example.org/lsp.gz", "gzip": true,
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }}
+        }}}
+    }"#,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(config.lsp_languages["newlang"].extensions, ["new"]);
+    assert_eq!(config.lsp_commands["newlang"], ["custom-lsp"]);
+    let (again, problems) = Config::parse(&config.to_json());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(again, config);
+}
+
+#[test]
+fn runtime_lsp_languages_reject_invalid_downloads_and_paths() {
+    for definition in [
+        r#"{"extensions":["../bad"],"command":"server"}"#,
+        r#"{"command":"server","rootMarkers":["../bad"]}"#,
+        r#"{"command":"server","downloads":{"target":{"url":"http://example.org/server"}}}"#,
+        r#"{"command":"server","downloads":{"target":{"url":"https://example.org/server","sha256":"bad"}}}"#,
+        r#"{"command":"server","downloads":{"target":{"url":"https://example.org/server","gzip":"yes"}}}"#,
+    ] {
+        let text = format!(r#"{{"lsp":{{"languages":{{"custom":{definition}}}}}}}"#);
+        let (config, problems) = Config::parse(&text);
+        assert!(!problems.is_empty(), "{text}");
+        assert!(config.lsp_languages.is_empty());
+    }
 }

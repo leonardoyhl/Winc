@@ -451,9 +451,9 @@ pub struct Config {
     ///
     /// 没写的语言自动选择工具。
     pub fix_commands: BTreeMap<String, String>,
-    /// 是否启用语言服务器模块（为打开的文件提供语言服务器），默认为否。
+    /// 是否启用语言服务器模块（为打开的文件提供语言服务器），默认为是。
     pub lsp_enabled: Option<bool>,
-    /// 是否为所有项目直接启动找到的语言服务器，不再询问，默认为否；为否时只直接启动用户为该
+    /// 是否为所有项目直接启动找到的语言服务器，不再询问，默认为是；为否时只直接启动用户为该
     /// 项目启用过的服务器。
     pub lsp_auto_start: Option<bool>,
     /// 是否显示语言服务器的内联提示（类型、参数名等），默认为是。
@@ -464,6 +464,32 @@ pub struct Config {
     pub lsp_commands: BTreeMap<String, Vec<String>>,
     /// 各语言服务器的设置，键是服务器的程序名（不含扩展名，如 `rust-analyzer`）。
     pub lsp_servers: BTreeMap<String, LspServer>,
+    /// 运行时 LSP 语言清单，可为任意语言定义扩展名、命令、根标记和下载地址。
+    pub lsp_languages: BTreeMap<String, LspLanguage>,
+}
+
+/// 运行时语言服务器描述；语言 id 同时作为 LSP 的 languageId。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LspLanguage {
+    /// 文件扩展名，不含点，匹配时不区分大小写。
+    pub extensions: Vec<String>,
+    /// 服务器命令，使用与 lsp.commands 相同的引号语法。
+    pub command: String,
+    /// 工作区根目录标记；空时使用默认规则。
+    pub root_markers: Vec<String>,
+    /// 按平台（如 x86_64-unknown-linux-gnu）选择的可执行文件下载。
+    pub downloads: BTreeMap<String, LspDownload>,
+}
+
+/// 单个可执行文件的 HTTPS 下载描述。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LspDownload {
+    /// HTTPS 地址。
+    pub url: String,
+    /// 下载文件的 SHA-256；指定时必须验证通过。
+    pub sha256: Option<String>,
+    /// 是否为 gzip 压缩的单个可执行文件。
+    pub gzip: bool,
 }
 
 /// 一个语言服务器的设置（`lsp.servers` 中的一项）。内容按服务器自己的文档书写，原样交给服务器。

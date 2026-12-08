@@ -73,6 +73,7 @@ impl App {
         let lsp_module = old.lsp_enabled != new.lsp_enabled;
         let inlays = old.lsp_inlay_hints != new.lsp_inlay_hints;
         let lsp_servers = old.lsp_servers != new.lsp_servers;
+        let lsp_languages = old.lsp_languages != new.lsp_languages;
         let extension_languages = old.extension_languages != new.extension_languages;
         let terminal_position = old.terminal_right != new.terminal_right;
 
@@ -180,6 +181,9 @@ impl App {
         }
         if inlays {
             self.lsp_inlays_changed();
+        }
+        if lsp_languages {
+            self.lsp_languages_changed();
         }
         if lsp_servers {
             self.lsp_servers_changed();

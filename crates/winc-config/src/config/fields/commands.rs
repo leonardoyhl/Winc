@@ -54,7 +54,17 @@ pub(super) fn read_server_commands(
         return;
     };
     for (language, value) in commands {
-        let Some(id) = language_id(language, name, problems) else {
+        let id = winc_syntax::find(language)
+            .map(|l| l.id.to_owned())
+            .or_else(|| {
+                (!language.is_empty()
+                    && language
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+                .then(|| language.clone())
+            });
+        let Some(id) = id else {
+            let _ = language_id(language, name, problems);
             continue;
         };
         let entry = format!("{name}.{language}");

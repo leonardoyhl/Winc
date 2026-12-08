@@ -252,6 +252,18 @@ pub fn root_for(
     homes: &[PathBuf],
     fs: RootFs,
 ) -> Option<PathBuf> {
+    root_for_markers(file, language, folder, homes, fs, root_markers(language))
+}
+
+/// 与 [`root_for`] 相同，但工作区标记来自运行时语言清单。
+pub fn root_for_markers(
+    file: &Path,
+    language: &str,
+    folder: Option<&Path>,
+    homes: &[PathBuf],
+    fs: RootFs,
+    markers: &[&str],
+) -> Option<PathBuf> {
     let dir = file.parent().filter(|dir| dir.is_absolute())?;
     let folder = folder.filter(|folder| dir.starts_with(folder));
     let in_home = |dir: &Path| homes.iter().any(|home| home.starts_with(dir));
@@ -263,7 +275,7 @@ pub fn root_for(
     let bound = folder.or_else(repository);
     let mut marked = Vec::new();
     for ancestor in below_home() {
-        if has(ancestor, root_markers(language)) {
+        if has(ancestor, markers) {
             marked.push(ancestor);
         }
         if Some(ancestor) == bound {

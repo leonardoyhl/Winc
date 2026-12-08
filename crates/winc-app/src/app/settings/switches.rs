@@ -12,7 +12,7 @@ impl App {
             Setting::InsertFinalNewline => self.config.files_insert_final_newline == Some(true),
             Setting::FormatOnSave => self.config.format_on_save == Some(true),
             Setting::FixOnSave => self.config.fix_on_save == Some(true),
-            Setting::LspAutoStart => self.config.lsp_auto_start == Some(true),
+            Setting::LspAutoStart => self.config.lsp_auto_start != Some(false),
             Setting::LspInlayHints => self.lsp_inlays_enabled(),
             Setting::HotExit => self.config.hot_exit != Some(false),
             Setting::ConfirmClose => self.config.confirm_close == Some(true),

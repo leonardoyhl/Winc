@@ -35,9 +35,10 @@ pub(super) struct Problem {
 impl App {
     /// 语言服务器模块开启，并且有适用于该语言的内置命令或配置覆盖。
     fn lsp_language(&self, doc: &Document) -> bool {
-        let language = doc.highlighter.language().id;
+        let language = document_language(doc, &self.config.lsp_languages);
         self.lsp_enabled()
-            && (self.config.lsp_commands.contains_key(language)
+            && (self.config.lsp_languages.contains_key(language)
+                || self.config.lsp_commands.contains_key(language)
                 || winc_lsp::servers_for(language).next().is_some())
     }
 

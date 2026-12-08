@@ -26,6 +26,8 @@ notify.workspace = true
 encoding_rs.workspace = true
 chardetng.workspace = true
 png.workspace = true
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
