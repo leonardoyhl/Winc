@@ -43,6 +43,8 @@ A blink takes 100–400 ms; Winc goes from a cold start to its first frame in 95
 
 Measured on macOS; results vary with hardware and system load.
 
+Language servers run as external processes. Rust supports on-demand rust-analyzer downloads; additional languages can be registered at runtime. See the [LSP configuration guide (Chinese)](LSP.zh-CN.md).
+
 ## Features
 
 | Area | Capabilities |
