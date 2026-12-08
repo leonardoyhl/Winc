@@ -14,8 +14,8 @@ mod lsp;
 pub(crate) mod process;
 
 pub use lsp::{
-    LspCheck, LspPlace, VersionCheck, lsp_local_path, lsp_native_path, lsp_path, lsp_uri,
-    validate_lsp_command,
+    LspCheck, LspPlace, VersionCheck, lsp_local_path, lsp_native_path, lsp_path, lsp_target,
+    lsp_uri, rust_language_server, validate_lsp_command,
 };
 pub use process::Cancel;
 
