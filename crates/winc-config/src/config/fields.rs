@@ -802,6 +802,8 @@ use commands::{commands_json, read_commands, read_server_commands, server_comman
 use editor::EDITOR;
 mod network;
 use network::NETWORK;
+mod languages;
+use languages::{languages_json, read_languages};
 mod servers;
 use servers::{read_servers, servers_json};
 
@@ -1055,6 +1057,13 @@ pub(super) const FORMAT: &[Field] = &[
 
 /// 语言服务器的用户配置，命令按语言标识保存。
 const LSP: &[Field] = &[
+    Field {
+        key: "languages",
+        read: |config, value, name, problems| {
+            read_languages(value, name, &mut config.lsp_languages, problems)
+        },
+        write: |config| languages_json(&config.lsp_languages),
+    },
     bool_field!("enabled", lsp_enabled),
     bool_field!("autoStart", lsp_auto_start),
     bool_field!("inlayHints", lsp_inlay_hints),
