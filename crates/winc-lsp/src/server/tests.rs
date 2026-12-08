@@ -501,3 +501,40 @@ fn server_uris_are_rewritten_to_the_sent_form() {
     let sent = file_uri(&std::env::current_dir().unwrap().join("a b@中.rs")).unwrap();
     assert_eq!(canonical_uri(&sent), sent);
 }
+
+#[test]
+fn runtime_root_markers_respect_workspace_boundary() {
+    let dir = sample_tree(
+        "runtime-markers",
+        &[
+            "custom.json",
+            "project/custom.json",
+            "project/src/file.new",
+            "elsewhere/file.new",
+        ],
+    );
+    let root = dir.join("project");
+    assert_eq!(
+        root_for_markers(
+            &root.join("src/file.new"),
+            "custom",
+            Some(&root),
+            std::slice::from_ref(&dir),
+            RootFs::LOCAL,
+            &["custom.json"]
+        ),
+        Some(root)
+    );
+    assert_eq!(
+        root_for_markers(
+            &dir.join("elsewhere/file.new"),
+            "custom",
+            None,
+            std::slice::from_ref(&dir),
+            RootFs::LOCAL,
+            &["custom.json"]
+        ),
+        Some(dir.join("elsewhere"))
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
