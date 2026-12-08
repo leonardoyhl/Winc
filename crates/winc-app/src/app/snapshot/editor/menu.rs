@@ -12,6 +12,7 @@ fn right_clicking_the_text_offers_format_cut_copy_paste() {
 
     let dir = search_folder("editor-menu");
     let mut app = app_with(&dir, false);
+    app.config.lsp_enabled = Some(false);
     app.open_path(&dir.join("src/main.rs"));
     paint(&mut app);
     // 在第 `line` 行第 `col` 列（均从 0 起）处按右键。
@@ -60,7 +61,7 @@ fn right_clicking_the_text_offers_format_cut_copy_paste() {
         menu_commands(&app)[14..],
         [(LspStart, true), (LspStop, false), (LspRestart, false)]
     );
-    app.config.lsp_enabled = None;
+    app.config.lsp_enabled = Some(false);
     right_click_text(&mut app, 1, 10);
     assert_eq!(selection(&app), (20, 26));
     app.run_menu_command(Copy);

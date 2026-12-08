@@ -59,6 +59,7 @@ fn window(winc: &mut Winc, ws: &Workspace, folder: &Path, file: &Path) -> Window
     let key = winc.add_detached(blank_app(false));
     let app = winc.app(key);
     app.config.lsp_enabled = Some(true);
+    app.config.lsp_auto_start = Some(false);
     (app.config.lsp_commands).insert("rust".into(), vec![ws.command.clone()]);
     app.open_path(folder);
     app.open_path(file);

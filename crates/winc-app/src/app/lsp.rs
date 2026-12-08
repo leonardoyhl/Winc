@@ -228,9 +228,9 @@ fn document_language<'a>(
 }
 
 impl App {
-    /// 语言服务器模块是否开启，默认关闭。关闭时不查找服务器，也不给出启用提示和状态栏项。
+    /// 语言服务器模块是否开启，默认开启。关闭时不查找或下载服务器。
     pub(crate) fn lsp_enabled(&self) -> bool {
-        self.config.lsp_enabled.unwrap_or(false)
+        self.config.lsp_enabled.unwrap_or(true)
     }
 
     /// 按语言和配置查找命令，并在后台探测项目根目录。

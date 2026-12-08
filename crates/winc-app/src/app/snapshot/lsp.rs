@@ -192,6 +192,7 @@ fn server_app(name: &str, fail: bool) -> (App, PathBuf, ServerKey, PathBuf) {
     winc_backend::testing::write_script(&script, SERVER);
     let mut app = app_with(&file, false);
     app.config.lsp_enabled = Some(true);
+    app.config.lsp_auto_start = Some(false);
     app.config.lsp_commands.insert(
         "rust".into(),
         vec![format!(
@@ -996,8 +997,8 @@ fn runtime_lsp_language_starts_and_sends_its_language_id() {
             ..Default::default()
         },
     );
-    app.config.lsp_auto_start = Some(true);
-    app.config.lsp_enabled = Some(true);
+    app.config.lsp_auto_start = None;
+    app.config.lsp_enabled = None;
     app.forget_lsp_probes();
     app.probe_lsp(id, false);
     wait_for(&mut app, |app| app.editor.active().unwrap().lsp_attached());
